@@ -1,3 +1,5 @@
+using System.Numerics;
+using DungeonCrawlerMVP.Entities;
 using DungeonCrawlerMVP.Graph;
 using DungeonCrawlerMVP.Items;
 
@@ -7,31 +9,150 @@ public class FloorGenerator
 {
     private readonly Random _rng = new();
 
-    // Available item pool (passive modifiers + Yoshi active ability)
-    public static readonly List<ItemModifier> ItemPool = new()
+    private static readonly (int dx, int dy)[] CardinalDirections =
     {
-        new ItemModifier("triple_shot", "Triple Shot", ProjectileCount: 3),
-        new ItemModifier("swift_boots", "Swift Boots", SpeedMultiplier: 1.3f),
-        new ItemModifier("heavy_tears", "Heavy Tears", DamageMultiplier: 2.0f, RadiusMultiplier: 2.0f),
-        new ItemModifier("yoshi", "Yoshi", IsActiveItem: true, MaxKillCharge: 4)
+        (0, -1), (0, 1), (-1, 0), (1, 0)
     };
 
-    public DungeonGraph GenerateFloor(int minRooms = 8, int maxRooms = 10)
+    public static readonly List<ItemModifier> ItemPool = new()
     {
-        var graph = new DungeonGraph();
+        new ItemModifier("multishot", "Multishot", ItemType.Passive, ExtraProjectilesPerStack: 2),
+        new ItemModifier("swift_boots", "Swift Boots", ItemType.Passive, SpeedBonusPerStack: 0.30f),
+        new ItemModifier("heavy_tears", "Heavy Tears", ItemType.Passive, DamageBonusPerStack: 1.0f, RadiusBonusPerStack: 0.45f),
+        new ItemModifier("yoshi", "Yoshi", ItemType.Active, BaseKillCharge: 4)
+    };
 
-        // Placeholder Start room so the game compiles and runs immediately
-        var startRoom = new Room(0, 0, RoomType.Start);
-        graph.AddRoom(startRoom);
-        graph.StartRoom = startRoom;
+    public DungeonGraph GenerateFloor(int floorNumber = 1, int minRooms = 8, int maxRooms = 10, int roomWidth = 960, int roomHeight = 640)
+    {
+        while (true)
+        {
+            var graph = new DungeonGraph();
+            var grid = new Dictionary<(int x, int y), Room>();
+            int targetRooms = _rng.Next(minRooms, maxRooms + 1);
 
-        // TODO:
-        // 1. Randomly expand on a virtual 2D grid from (0, 0) until 8-10 rooms exist
-        // 2. Add 2-3 extra edges between adjacent grid rooms to create cycles (loops)
-        // 3. Call graph.GetShortestDistancesBfs(startRoom) to place the Boss room at the
-        //    furthest shortest-path distance and assign a Treasure room with a random item
-        // 4. Populate Normal rooms with enemies and the Boss room with a stage boss
+            var startRoom = new Room(0, 0, RoomType.Start);
+            grid[(0, 0)] = startRoom;
+            graph.AddRoom(startRoom);
+            graph.StartRoom = startRoom;
 
-        return graph;
+            while (grid.Count < targetRooms)
+            {
+                var existingRooms = grid.Values.ToList();
+                Room anchor = existingRooms[_rng.Next(existingRooms.Count)];
+                var (dx, dy) = CardinalDirections[_rng.Next(CardinalDirections.Length)];
+                var nextCoord = (anchor.GridX + dx, anchor.GridY + dy);
+
+                if (!grid.ContainsKey(nextCoord))
+                {
+                    var newRoom = new Room(nextCoord.Item1, nextCoord.Item2, RoomType.Normal);
+                    grid[nextCoord] = newRoom;
+                    graph.AddUndirectedEdge(anchor, newRoom);
+                }
+            }
+
+            var loopCandidates = new List<(Room a, Room b)>();
+            foreach (var room in grid.Values)
+            {
+                var east = (room.GridX + 1, room.GridY);
+                if (grid.TryGetValue(east, out var eastRoom) && !graph.HasEdge(room, eastRoom))
+                    loopCandidates.Add((room, eastRoom));
+
+                var south = (room.GridX, room.GridY + 1);
+                if (grid.TryGetValue(south, out var southRoom) && !graph.HasEdge(room, southRoom))
+                    loopCandidates.Add((room, southRoom));
+            }
+
+            if (loopCandidates.Count < 2)
+                continue;
+
+            int loopsToAdd = Math.Min(loopCandidates.Count, _rng.Next(2, 4));
+            foreach (var (a, b) in loopCandidates.OrderBy(_ => _rng.Next()).Take(loopsToAdd))
+                graph.AddUndirectedEdge(a, b);
+
+            var distances = graph.GetShortestDistancesBfs(startRoom);
+            if (distances.Count != graph.RoomCount)
+                continue;
+
+            var orderedByDistance = distances
+                .Where(kvp => kvp.Key != startRoom)
+                .OrderByDescending(kvp => kvp.Value)
+                .ToList();
+
+            Room bossRoom = orderedByDistance[0].Key;
+            bossRoom.Type = RoomType.Boss;
+            bossRoom.IsCleared = false;
+            graph.BossRoom = bossRoom;
+
+            var treasureCandidates = orderedByDistance
+                .Skip(1)
+                .Where(kvp => kvp.Value >= 2)
+                .Select(kvp => kvp.Key)
+                .ToList();
+
+            Room treasureRoom = treasureCandidates.Count > 0
+                ? treasureCandidates[_rng.Next(treasureCandidates.Count)]
+                : orderedByDistance[1].Key;
+
+            treasureRoom.Type = RoomType.Treasure;
+            treasureRoom.IsCleared = true;
+            treasureRoom.TreasureItem = ItemPool[_rng.Next(ItemPool.Count)];
+
+            foreach (var room in graph.Rooms)
+                PopulateEnemies(room, floorNumber, roomWidth, roomHeight);
+
+            return graph;
+        }
+    }
+
+    private void PopulateEnemies(Room room, int floorNumber, int roomWidth, int roomHeight)
+    {
+        int depth = floorNumber - 1;
+
+        if (room.Type == RoomType.Normal)
+        {
+            int bonusEnemies = depth / 2;
+            int enemyCount = _rng.Next(2 + bonusEnemies, 5 + bonusEnemies);
+            float enemyHealth = 30f + depth * 12f;
+            float enemyDamage = 10f + depth * 3f;
+
+            for (int i = 0; i < enemyCount; i++)
+            {
+                float x = _rng.Next(180, roomWidth - 180);
+                float y = _rng.Next(140, roomHeight - 140);
+                room.Enemies.Add(new Enemy(
+                    new Vector2(x, y),
+                    radius: 16f,
+                    speed: 110f,
+                    health: enemyHealth,
+                    damage: enemyDamage,
+                    isBoss: false
+                ));
+            }
+        }
+        else if (room.Type == RoomType.Boss)
+        {
+            // Floor(1.0 + 0.1 * (floorNumber - 1)): 1 on Floors 1-10, 2 on Floors 11-20, etc.
+            int bossCount = (10 + depth) / 10;
+            float bossHealth = 150f + depth * 45f;
+            float bossDamage = 18f + depth * 5f;
+
+            for (int i = 0; i < bossCount; i++)
+            {
+                float offsetX = (i - (bossCount - 1) / 2f) * 90f;
+                Vector2 spawnPos = new(
+                    Math.Clamp(roomWidth / 2f + offsetX, 160f, roomWidth - 160f),
+                    roomHeight / 2f
+                );
+
+                room.Enemies.Add(new Enemy(
+                    spawnPos,
+                    radius: 34f,
+                    speed: 95f,
+                    health: bossHealth,
+                    damage: bossDamage,
+                    isBoss: true
+                ));
+            }
+        }
     }
 }

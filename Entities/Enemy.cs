@@ -8,14 +8,22 @@ public class Enemy
     public float Radius { get; set; }
     public float Speed { get; set; }
     public float Health { get; set; }
+    public float Damage { get; set; }
     public bool IsBoss { get; set; }
 
-    public Enemy(Vector2 position, float radius = 16f, float speed = 110f, float health = 30f, bool isBoss = false)
+    public Enemy(
+        Vector2 position,
+        float radius = 16f,
+        float speed = 110f,
+        float health = 30f,
+        float damage = 10f,
+        bool isBoss = false)
     {
         Position = position;
         Radius = radius;
         Speed = speed;
         Health = health;
+        Damage = damage;
         IsBoss = isBoss;
     }
 }

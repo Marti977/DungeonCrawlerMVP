@@ -10,6 +10,9 @@ public class DungeonGraph
     public IEnumerable<Room> Rooms => _adjacencyList.Keys;
     public int RoomCount => _adjacencyList.Count;
 
+    public int EdgeCount => _adjacencyList.Values.Sum(neighbors => neighbors.Count) / 2;
+    public int CycleCount => Math.Max(0, EdgeCount - RoomCount + 1);
+
     public void AddRoom(Room room)
     {
         if (!_adjacencyList.ContainsKey(room))
@@ -36,9 +39,28 @@ public class DungeonGraph
 
     public Dictionary<Room, int> GetShortestDistancesBfs(Room source)
     {
-        /* TODO: Implement Breadth-First Search using a Queue<Room> to validate
-         connectivity and compute shortest-path distances from the Start room.*/
         var distances = new Dictionary<Room, int> { [source] = 0 };
+        var queue = new Queue<Room>();
+        queue.Enqueue(source);
+
+        while (queue.Count > 0)
+        {
+            Room current = queue.Dequeue();
+            int nextDist = distances[current] + 1;
+
+            foreach (Room neighbor in GetNeighbors(current))
+            {
+                if (!distances.ContainsKey(neighbor))
+                {
+                    distances[neighbor] = nextDist;
+                    queue.Enqueue(neighbor);
+                }
+            }
+        }
+
         return distances;
     }
+
+    public bool IsConnected() =>
+        StartRoom is not null && GetShortestDistancesBfs(StartRoom).Count == RoomCount;
 }

@@ -14,6 +14,7 @@ public class Room
     // Dynamic arrays managing active entities inside this room each frame
     public List<Enemy> Enemies { get; } = new();
     public List<Projectile> Projectiles { get; } = new();
+    public List<StatOrb> Orbs { get; } = new();
 
     public Room(int gridX, int gridY, RoomType type = RoomType.Normal)
     {
