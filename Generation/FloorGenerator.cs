@@ -104,6 +104,25 @@ public class FloorGenerator
         }
     }
 
+    public Enemy CreateNormalEnemy(Vector2 position, int floorNumber)
+    {
+        int depth = floorNumber - 1;
+        float enemyHealth = 50f + depth * 12f;
+        float enemyDamage = 20f + depth * 8f;
+        float initialDelay = 0.8f + (float)_rng.NextDouble() * 1.4f;
+
+        return new Enemy(
+            position,
+            radius: 16f,
+            speed: 110f,
+            health: enemyHealth,
+            damage: enemyDamage,
+            isBoss: false,
+            fireInterval: 2.1f,
+            initialFireDelay: initialDelay
+        );
+    }
+
     private void PopulateEnemies(Room room, int floorNumber, int roomWidth, int roomHeight)
     {
         int depth = floorNumber - 1;
@@ -112,33 +131,24 @@ public class FloorGenerator
         {
             int bonusEnemies = depth / 2;
             int enemyCount = _rng.Next(2 + bonusEnemies, 5 + bonusEnemies);
-            float enemyHealth = 30f + depth * 12f;
-            float enemyDamage = 10f + depth * 3f;
 
             for (int i = 0; i < enemyCount; i++)
             {
                 float x = _rng.Next(180, roomWidth - 180);
                 float y = _rng.Next(140, roomHeight - 140);
-                room.Enemies.Add(new Enemy(
-                    new Vector2(x, y),
-                    radius: 16f,
-                    speed: 110f,
-                    health: enemyHealth,
-                    damage: enemyDamage,
-                    isBoss: false
-                ));
+                room.Enemies.Add(CreateNormalEnemy(new Vector2(x, y), floorNumber));
             }
         }
         else if (room.Type == RoomType.Boss)
         {
             // Floor(1.0 + 0.1 * (floorNumber - 1)): 1 on Floors 1-10, 2 on Floors 11-20, etc.
             int bossCount = (10 + depth) / 10;
-            float bossHealth = 150f + depth * 45f;
-            float bossDamage = 18f + depth * 5f;
+            float bossHealth = 550f + depth * 310f;
+            float bossDamage = 58f + depth * 28f;
 
             for (int i = 0; i < bossCount; i++)
             {
-                float offsetX = (i - (bossCount - 1) / 2f) * 90f;
+                float offsetX = (i - (bossCount - 1) / 2f) * 110f;
                 Vector2 spawnPos = new(
                     Math.Clamp(roomWidth / 2f + offsetX, 160f, roomWidth - 160f),
                     roomHeight / 2f
@@ -146,11 +156,13 @@ public class FloorGenerator
 
                 room.Enemies.Add(new Enemy(
                     spawnPos,
-                    radius: 34f,
-                    speed: 95f,
+                    radius: 36f,
+                    speed: 155f,
                     health: bossHealth,
                     damage: bossDamage,
-                    isBoss: true
+                    isBoss: true,
+                    fireInterval: 1.00f,
+                    initialFireDelay: 1.0f
                 ));
             }
         }

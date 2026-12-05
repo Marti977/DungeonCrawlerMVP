@@ -16,7 +16,7 @@ public class Player
     public float BaseProjectileSpeed { get; } = 500f;
     public float BaseDamage { get; } = 10f;
     public float BaseProjectileRadius { get; } = 6f;
-    public float BaseDropChance { get; } = 0.30f;
+    public float BaseDropChance { get; } = 0.05f;
 
     // Health & stackable orb modifiers
     public int MaxHealth { get; set; } = 100;
